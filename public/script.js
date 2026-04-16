@@ -8,9 +8,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const nextBtn = document.getElementById('next-btn');
     const comicsPathInput = document.getElementById('comics-path');
     const loadPathBtn = document.getElementById('load-path-btn');
+    const randomBtn = document.getElementById('random-btn');
 
     let currentComicImages = [];
     let currentIndex = 0;
+    let allComics = [];
 
     // Fetch current settings
     fetch('/api/settings')
@@ -48,6 +50,7 @@ document.addEventListener('DOMContentLoaded', () => {
         fetch('/api/comics')
             .then(response => response.json())
             .then(comics => {
+                allComics = comics;
                 if (comics.length === 0) {
                     gallery.innerHTML = '<p style="text-align:center; grid-column: 1/-1;">No comics found in this directory.</p>';
                     return;
@@ -127,6 +130,15 @@ document.addEventListener('DOMContentLoaded', () => {
     nextBtn.addEventListener('click', nextImage);
     prevBtn.addEventListener('click', prevImage);
     closeBtn.addEventListener('click', closeViewer);
+
+    randomBtn.addEventListener('click', () => {
+        if (allComics.length === 0) {
+            alert('No comics available to pick from.');
+            return;
+        }
+        const randomComic = allComics[Math.floor(Math.random() * allComics.length)];
+        openComic(randomComic.path);
+    });
 
     // Keyboard navigation
     document.addEventListener('keydown', (e) => {

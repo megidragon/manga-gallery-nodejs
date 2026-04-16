@@ -6,7 +6,8 @@ const { exec } = require('child_process');
 
 const app = express();
 const PORT = 3000;
-let COMICS_DIR = path.resolve(__dirname, 'comics'); // Configurable directory for comics
+//let COMICS_DIR = path.resolve(__dirname, 'comics'); // Configurable directory for comics
+let COMICS_DIR = './comics';
 
 app.use(cors());
 app.use(express.json()); // Enable JSON body parsing
