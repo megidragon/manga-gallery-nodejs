@@ -1,0 +1,25 @@
+[package]
+name = "manga-gallery"
+version = "1.0.0"
+edition = "2021"
+description = "A simple manga gallery viewer"
+build = "build.rs"
+
+[dependencies]
+axum = "0.8.9"
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+tao = "0.38.0"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "net"] }
+tower = { version = "0.5.3", features = ["util"] }
+tower-http = { version = "0.7.1", features = ["fs", "cors"] }
+wry = "0.58.2"
+
+[build-dependencies]
+embed-resource = "3.0.12"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

@@ -3,16 +3,23 @@ document.addEventListener('DOMContentLoaded', () => {
     const viewer = document.getElementById('viewer');
     const currentImage = document.getElementById('current-image');
     const pageIndicator = document.getElementById('page-indicator');
+    const comicTitle = document.getElementById('comic-title');
     const closeBtn = document.getElementById('close-btn');
     const prevBtn = document.getElementById('prev-btn');
     const nextBtn = document.getElementById('next-btn');
     const comicsPathInput = document.getElementById('comics-path');
     const loadPathBtn = document.getElementById('load-path-btn');
     const randomBtn = document.getElementById('random-btn');
+    const searchInput = document.getElementById('search-input');
+    const sortBySelect = document.getElementById('sort-by');
+    const sortDirBtn = document.getElementById('sort-dir-btn');
 
     let currentComicImages = [];
+    let currentComicName = '';
     let currentIndex = 0;
     let allComics = [];
+    let preloadCache = [];
+    let preloadToken = 0;
 
     // Fetch current settings
     fetch('/api/settings')
@@ -51,48 +58,87 @@ document.addEventListener('DOMContentLoaded', () => {
             .then(response => response.json())
             .then(comics => {
                 allComics = comics;
-                if (comics.length === 0) {
-                    gallery.innerHTML = '<p style="text-align:center; grid-column: 1/-1;">No comics found in this directory.</p>';
-                    return;
-                }
-                comics.forEach(comic => {
-                    const card = document.createElement('div');
-                    card.className = 'card';
-                    card.onclick = () => openComic(comic.path);
-
-                    const img = document.createElement('img');
-                    img.className = 'card-image';
-                    img.src = comic.cover || 'placeholder.png';
-                    img.alt = comic.name;
-                    img.onerror = () => { img.src = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDAiIGhlaWdodD0iMTAwIiB2aWV3Qm94PSIwIDAgMTAwIDEwMCI+PHJlY3Qgd2lkdGg9IjEwMCIgaGVpZ2h0PSIxMDAiIGZpbGw9IiMzMzMiLz48dGV4dCB4PSI1MCIgeT0iNTAiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIiBmb250LXNpemU9IjE0IiBmaWxsPSIjZmZmIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBkeT0iLjNlbSI+Tm8gSW1hZ2U8L3RleHQ+PC9zdmc+'; };
-
-                    const title = document.createElement('div');
-                    title.className = 'card-title';
-                    title.textContent = comic.name;
-
-                    card.appendChild(img);
-                    card.appendChild(title);
-                    gallery.appendChild(card);
-                });
+                renderGallery();
             })
             .catch(err => console.error('Error fetching comics:', err));
     }
 
-    // Initial load (replaced by loadComics called after settings fetch)
-    // fetch('/api/comics')... 
+    function getSortedFilteredComics() {
+        const query = searchInput.value.trim().toLowerCase();
+        const sortKey = sortBySelect.value;
+        const dir = sortDirBtn.dataset.dir === 'desc' ? -1 : 1;
 
-    function openComic(path) {
-        // Use query param for path
+        const filtered = query
+            ? allComics.filter(c => c.name.toLowerCase().includes(query))
+            : allComics.slice();
+
+        filtered.sort((a, b) => {
+            let av, bv;
+            if (sortKey === 'name') {
+                av = (a.name || '').toLowerCase();
+                bv = (b.name || '').toLowerCase();
+                if (av < bv) return -1 * dir;
+                if (av > bv) return 1 * dir;
+                return 0;
+            }
+            av = a[sortKey] ?? 0;
+            bv = b[sortKey] ?? 0;
+            return (av - bv) * dir;
+        });
+        return filtered;
+    }
+
+    function renderGallery() {
+        gallery.innerHTML = '';
+        const comics = getSortedFilteredComics();
+        if (comics.length === 0) {
+            const msg = allComics.length === 0
+                ? 'No comics found in this directory.'
+                : 'No comics match your search.';
+            gallery.innerHTML = `<p style="text-align:center; grid-column: 1/-1;">${msg}</p>`;
+            return;
+        }
+        comics.forEach(comic => {
+            const card = document.createElement('div');
+            card.className = 'card';
+            card.onclick = () => openComic(comic.path, comic.name);
+
+            const img = document.createElement('img');
+            img.className = 'card-image';
+            img.src = comic.cover || 'placeholder.png';
+            img.alt = comic.name;
+            img.loading = 'lazy';
+            img.onerror = () => { img.src = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDAiIGhlaWdodD0iMTAwIiB2aWV3Qm94PSIwIDAgMTAwIDEwMCI+PHJlY3Qgd2lkdGg9IjEwMCIgaGVpZ2h0PSIxMDAiIGZpbGw9IiMzMzMiLz48dGV4dCB4PSI1MCIgeT0iNTAiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIiBmb250LXNpemU9IjE0IiBmaWxsPSIjZmZmIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBkeT0iLjNlbSI+Tm8gSW1hZ2U8L3RleHQ+PC9zdmc+'; };
+
+            const title = document.createElement('div');
+            title.className = 'card-title';
+            title.textContent = comic.name;
+
+            const meta = document.createElement('div');
+            meta.className = 'card-meta';
+            meta.textContent = `${comic.pageCount ?? 0} pages`;
+
+            card.appendChild(img);
+            card.appendChild(title);
+            card.appendChild(meta);
+            gallery.appendChild(card);
+        });
+    }
+
+    function openComic(path, name) {
+        currentComicName = name || '';
         fetch(`/api/comic?path=${encodeURIComponent(path)}`)
             .then(response => response.json())
             .then(data => {
-                currentComicImages = data.images;
+                if (data.error) throw new Error(data.error);
+                currentComicImages = data.images || [];
+                if (!currentComicName) currentComicName = data.name || '';
                 if (currentComicImages.length > 0) {
                     currentIndex = 0;
                     updateViewer();
                     viewer.classList.remove('hidden');
-                    // Small delay to allow display:block to apply before opacity transition
                     setTimeout(() => viewer.classList.add('active'), 10);
+                    preloadComicImages(currentComicImages);
                 } else {
                     alert('This comic has no images.');
                 }
@@ -100,9 +146,39 @@ document.addEventListener('DOMContentLoaded', () => {
             .catch(err => console.error('Error fetching comic details:', err));
     }
 
+    function preloadComicImages(urls) {
+        clearPreloadCache();
+        const token = ++preloadToken;
+        let i = 0;
+        const loadNext = () => {
+            if (token !== preloadToken || i >= urls.length) return;
+            const img = new Image();
+            preloadCache.push(img);
+            const advance = () => {
+                i++;
+                loadNext();
+            };
+            img.onload = advance;
+            img.onerror = advance;
+            img.src = urls[i];
+        };
+        loadNext();
+    }
+
+    function clearPreloadCache() {
+        preloadToken++;
+        preloadCache.forEach(img => {
+            img.onload = null;
+            img.onerror = null;
+            img.src = '';
+        });
+        preloadCache = [];
+    }
+
     function updateViewer() {
         if (currentComicImages.length === 0) return;
         currentImage.src = currentComicImages[currentIndex];
+        comicTitle.textContent = currentComicName;
         pageIndicator.textContent = `${currentIndex + 1} / ${currentComicImages.length}`;
     }
 
@@ -124,6 +200,7 @@ document.addEventListener('DOMContentLoaded', () => {
         viewer.classList.remove('active');
         setTimeout(() => viewer.classList.add('hidden'), 300);
         currentComicImages = [];
+        clearPreloadCache();
     }
 
     // Event Listeners
@@ -137,7 +214,16 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
         const randomComic = allComics[Math.floor(Math.random() * allComics.length)];
-        openComic(randomComic.path);
+        openComic(randomComic.path, randomComic.name);
+    });
+
+    searchInput.addEventListener('input', renderGallery);
+    sortBySelect.addEventListener('change', renderGallery);
+    sortDirBtn.addEventListener('click', () => {
+        const next = sortDirBtn.dataset.dir === 'asc' ? 'desc' : 'asc';
+        sortDirBtn.dataset.dir = next;
+        sortDirBtn.innerHTML = next === 'asc' ? '&#8593; Asc' : '&#8595; Desc';
+        renderGallery();
     });
 
     // Keyboard navigation

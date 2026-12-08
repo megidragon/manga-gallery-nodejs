@@ -20,6 +20,15 @@
                 <button id="load-path-btn">Load Directory</button>
                 <button id="random-btn">Random Comic</button>
             </div>
+            <div class="controls-bar">
+                <input type="text" id="search-input" placeholder="Search by name...">
+                <select id="sort-by">
+                    <option value="name">Sort by name</option>
+                    <option value="mtime" selected>Sort by date</option>
+                    <option value="pageCount">Sort by pages</option>
+                </select>
+                <button id="sort-dir-btn" data-dir="desc" title="Toggle sort direction">&#8595; Desc</button>
+            </div>
         </header>
         <main id="gallery" class="gallery-grid">
             <!-- Cards will be injected here -->
@@ -32,7 +41,10 @@
         <button id="prev-btn" class="nav-btn prev">&#10094;</button>
         <div class="image-container">
             <img id="current-image" src="" alt="Comic Page">
-            <div id="page-indicator"></div>
+            <div class="viewer-footer">
+                <div id="comic-title"></div>
+                <div id="page-indicator"></div>
+            </div>
         </div>
         <button id="next-btn" class="nav-btn next">&#10095;</button>
     </div>

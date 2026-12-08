@@ -7,7 +7,12 @@ const { exec } = require('child_process');
 const app = express();
 const PORT = 3000;
 //let COMICS_DIR = path.resolve(__dirname, 'comics'); // Configurable directory for comics
-let COMICS_DIR = './comics';
+let COMICS_DIR = 'D:\\manga';
+
+// Natural (numeric-aware) sort so pages go 1, 2, ... 9, 10, 11 ... 100, 101
+// instead of the lexicographic 1, 10, 100, 11, 2 ...
+const naturalCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+const naturalCompare = (a, b) => naturalCollator.compare(a, b);
 
 app.use(cors());
 app.use(express.json()); // Enable JSON body parsing
@@ -61,13 +66,19 @@ function findComics(dir, relativePath = '') {
     // Check for images in current directory
     const images = items.filter(item => !item.isDirectory() && /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(item.name));
     if (images.length > 0) {
-        images.sort();
+        images.sort((a, b) => naturalCompare(a.name, b.name));
         // Use forward slashes for URLs
         const urlPath = relativePath.split(path.sep).join('/');
+        let mtime = 0;
+        try {
+            mtime = fs.statSync(dir).mtimeMs;
+        } catch (e) { /* ignore */ }
         results.push({
             name: path.basename(dir), // Display name is just the folder name
             path: urlPath, // Full relative path for API calls
-            cover: `/comics/${urlPath ? urlPath + '/' : ''}${images[0].name}`
+            cover: `/comics/${urlPath ? urlPath + '/' : ''}${images[0].name}`,
+            pageCount: images.length,
+            mtime: mtime
         });
     }
 
@@ -96,12 +107,18 @@ app.get('/api/comics', (req, res) => {
 // API to list images in a specific comic (via query param)
 app.get('/api/comic', (req, res) => {
     const comicPathRelative = req.query.path || '';
-    // Prevent directory traversal attacks
-    if (comicPathRelative.includes('..')) {
+
+    const comicPath = path.resolve(COMICS_DIR, comicPathRelative);
+
+    // Prevent directory traversal attacks: ensure the resolved path stays
+    // inside COMICS_DIR. (A naive `.includes('..')` check breaks on legitimate
+    // comic names that contain "...", e.g. "Barete Ite...".)
+    const relativeToRoot = path.relative(COMICS_DIR, comicPath);
+    if (relativeToRoot === '..' ||
+        relativeToRoot.startsWith('..' + path.sep) ||
+        path.isAbsolute(relativeToRoot)) {
         return res.status(400).json({ error: 'Invalid path' });
     }
-
-    const comicPath = path.join(COMICS_DIR, comicPathRelative);
 
     if (!fs.existsSync(comicPath)) {
         return res.status(404).json({ error: 'Comic not found' });
@@ -111,7 +128,7 @@ app.get('/api/comic', (req, res) => {
         const files = fs.readdirSync(comicPath).filter(file => {
             return /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(file);
         });
-        files.sort(); // Sort files alphabetically
+        files.sort(naturalCompare); // Sort files in natural numeric order
 
         const urlPath = comicPathRelative.split(path.sep).join('/');
         const images = files.map(file => `/comics/${urlPath ? urlPath + '/' : ''}${file}`);
