@@ -7,11 +7,13 @@ The app runs in **its own window** (WebView2) — no browser needed — and ship
 ## Features
 
 - **Own window**: the UI is rendered in an embedded WebView2 view, not in the browser.
+- **Works offline**: the Outfit font (SIL OFL 1.1) is bundled, so nothing is downloaded from the internet.
+- **No network server**: the UI talks to the app through a private in-process protocol (`app://`). No port is opened, so Windows never asks for network/firewall permissions.
 - **Recursive scanning**: the comics directory is scanned recursively, supporting nested folders.
 - **Dynamic comics path**: the path can be changed from the UI. An input field shows the current directory and a *Load Directory* button updates it.
+- **Remembers your choices**: the comics folder and the gallery sort order are saved in `%APPDATA%\manga-gallery\config.json` and restored on the next start.
 - **Search, sort and random**: filter by name, sort by name / date / page count, or open a random comic.
 - **Natural page order**: pages sort as 1, 2 … 9, 10, 11 instead of 1, 10, 11, 2.
-- **Still reachable over HTTP**: the embedded server listens on `http://localhost:3000` (set the `PORT` environment variable to change it; if the port is busy a free one is picked), so the gallery can also be opened from a browser or another device.
 
 ## Prerequisites
 
@@ -28,9 +30,10 @@ cargo run --release
 
 ```bash
 cargo build --release
+cargo test --release   # backend tests
 ```
 
-The result is `target/release/manga-gallery.exe`: a single self-contained file (~1.7 MB) that can be copied anywhere. WebView2 data is stored in `%LOCALAPPDATA%\manga-gallery`.
+The result is `target/release/manga-gallery.exe`: a single self-contained file (~1.1 MB) that can be copied anywhere. WebView2 data is stored in `%LOCALAPPDATA%\manga-gallery`.
 
 ### Regenerating the icon
 
@@ -45,9 +48,11 @@ python tools/make_icon.py
 ```
 ├─ src/
 │   ├─ main.rs           # Window (tao + wry/WebView2) and startup
-│   └─ server.rs         # HTTP server (axum): API + static files
+│   ├─ backend.rs        # app:// protocol handler: API + files
+│   └─ config.rs         # Saved settings (folder, sort order)
 ├─ public/               # Front-end assets, embedded into the exe at build time
 │   ├─ index.html
+│   ├─ fonts/            # Outfit font + its license (OFL.txt)
 │   ├─ style.css
 │   └─ script.js
 ├─ assets/               # Icon, resource script and WebView2 loader
@@ -56,12 +61,13 @@ python tools/make_icon.py
 └─ Cargo.toml
 ```
 
-## HTTP API
+## Internal API (served over `app://`, not over the network)
 
 | Method | Route | Description |
 | --- | --- | --- |
-| GET | `/api/settings` | Current comics directory |
-| POST | `/api/settings` | Change it: `{ "path": "F:\manga" }` |
+| GET | `/api/settings` | Comics directory and saved sort order |
+| POST | `/api/settings` | Change the directory: `{ "path": "F:\\manga" }` |
+| POST | `/api/preferences` | Save the sort order: `{ "sortBy": "name\|mtime\|pageCount", "sortDir": "asc\|desc" }` |
 | GET | `/api/comics` | All comics (recursive) |
 | GET | `/api/comic?path=…` | Pages of one comic |
 | GET | `/comics/…` | Image files |

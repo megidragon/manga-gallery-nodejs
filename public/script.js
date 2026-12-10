@@ -21,10 +21,26 @@ document.addEventListener('DOMContentLoaded', () => {
     let preloadCache = [];
     let preloadToken = 0;
 
+    function setSortDir(dir) {
+        sortDirBtn.dataset.dir = dir;
+        sortDirBtn.innerHTML = dir === 'asc' ? '&#8593; Asc' : '&#8595; Desc';
+    }
+
+    // Remember the sort order between runs
+    function savePreferences() {
+        fetch('/api/preferences', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sortBy: sortBySelect.value, sortDir: sortDirBtn.dataset.dir })
+        }).catch(err => console.error('Error saving preferences:', err));
+    }
+
     // Fetch current settings
     fetch('/api/settings')
         .then(res => res.json())
         .then(data => {
+            if (data.sortBy) sortBySelect.value = data.sortBy;
+            if (data.sortDir) setSortDir(data.sortDir);
             if (data.path) {
                 comicsPathInput.value = data.path;
                 loadComics(); // Load comics after getting path
@@ -218,12 +234,14 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     searchInput.addEventListener('input', renderGallery);
-    sortBySelect.addEventListener('change', renderGallery);
-    sortDirBtn.addEventListener('click', () => {
-        const next = sortDirBtn.dataset.dir === 'asc' ? 'desc' : 'asc';
-        sortDirBtn.dataset.dir = next;
-        sortDirBtn.innerHTML = next === 'asc' ? '&#8593; Asc' : '&#8595; Desc';
+    sortBySelect.addEventListener('change', () => {
         renderGallery();
+        savePreferences();
+    });
+    sortDirBtn.addEventListener('click', () => {
+        setSortDir(sortDirBtn.dataset.dir === 'asc' ? 'desc' : 'asc');
+        renderGallery();
+        savePreferences();
     });
 
     // Keyboard navigation

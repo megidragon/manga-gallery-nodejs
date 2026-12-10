@@ -1,10 +1,11 @@
 // Desktop app: no console window, the gallery runs in its own window.
 #![windows_subsystem = "windows"]
 
-mod server;
+mod backend;
+mod config;
 
-use std::net::TcpListener;
 use std::path::PathBuf;
+use std::sync::{Arc, RwLock};
 
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
@@ -13,22 +14,8 @@ use tao::platform::windows::IconExtWindows;
 use tao::window::{Icon, WindowBuilder};
 use wry::{WebContext, WebViewBuilder};
 
-const DEFAULT_PORT: u16 = 3000;
-
 fn main() {
-    // Same port as the original Node server (override with PORT). If it is
-    // busy, fall back to any free port: the window does not care which one.
-    let port = std::env::var("PORT")
-        .ok()
-        .and_then(|p| p.parse().ok())
-        .unwrap_or(DEFAULT_PORT);
-    let listener = TcpListener::bind(("0.0.0.0", port))
-        .or_else(|_| TcpListener::bind(("127.0.0.1", 0)))
-        .expect("could not bind a TCP port");
-    let port = listener.local_addr().expect("local addr").port();
-    let url = format!("http://localhost:{port}");
-
-    std::thread::spawn(move || server::run(listener));
+    let state: backend::Shared = Arc::new(RwLock::new(config::Config::load()));
 
     let event_loop = EventLoop::new();
     let window = WindowBuilder::new()
@@ -46,7 +33,15 @@ fn main() {
     load_webview2_loader(&data_dir);
     let mut context = WebContext::new(Some(data_dir));
     let _webview = WebViewBuilder::new_with_web_context(&mut context)
-        .with_url(&url)
+        // The UI is served through the private `app://` protocol, handled
+        // in-process: no port is opened, so no network access is needed.
+        .with_asynchronous_custom_protocol("app".into(), move |_id, request, responder| {
+            let state = state.clone();
+            // File reads can be slow (big folders, network drives): keep them
+            // off the UI thread.
+            std::thread::spawn(move || responder.respond(backend::handle(&state, &request)));
+        })
+        .with_url("app://localhost/")
         .build(&window)
         .expect("could not create webview (is the WebView2 runtime installed?)");
 
